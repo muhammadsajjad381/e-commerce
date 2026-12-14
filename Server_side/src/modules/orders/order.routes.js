@@ -7,7 +7,7 @@ import { create, mine, getOne, cancel, setStatus, listAll, sellerOrders } from '
 
 const router = Router()
 
-// Every order route requires a logged-in user
+
 router.use(authenticate)
 
 router.post('/', validate(createOrderSchema), create)

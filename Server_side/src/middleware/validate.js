@@ -1,8 +1,8 @@
 import { ApiError } from '../utils/ApiError.js'
 
-// Validates req.body against a Zod schema
-export const validate = (schema) => (req, res, next) => {
-  const result = schema.safeParse(req.body)
+// source: 'body' (default) or 'query'
+export const validate = (schema, source = 'body') => (req, res, next) => {
+  const result = schema.safeParse(req[source])
 
   if (!result.success) {
     const details = result.error.issues.map((issue) => ({
@@ -12,6 +12,10 @@ export const validate = (schema) => (req, res, next) => {
     return next(new ApiError(400, 'Validation failed', details))
   }
 
-  req.body = result.data
+  if (source === 'body') {
+    req.body = result.data
+  } else {
+    req.validated = { ...req.validated, [source]: result.data }
+  }
   next()
 }

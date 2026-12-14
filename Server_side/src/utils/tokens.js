@@ -7,7 +7,6 @@ export const signAccessToken = (user) =>
     expiresIn: `${env.ACCESS_TOKEN_TTL_MINUTES}m`,
   })
 
-
 export const generateRefreshToken = () => crypto.randomBytes(48).toString('hex')
 
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex')

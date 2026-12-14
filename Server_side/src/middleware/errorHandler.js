@@ -6,7 +6,7 @@ export const notFound = (req, res, next) => {
   next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`))
 }
 
-
+// Express recognises an error handler by its four arguments, so keep all four
 export function errorHandler(err, req, res, next) {
   if (err.code === 11000) {
     err = new ApiError(409, 'This value is already in use', Object.keys(err.keyValue || {}))

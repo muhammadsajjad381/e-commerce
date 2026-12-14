@@ -1,4 +1,3 @@
-
 export const statusFlow = {
   processing: ['shipped', 'cancelled'],
   shipped: ['delivered', 'cancelled'],
