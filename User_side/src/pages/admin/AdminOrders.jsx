@@ -1,138 +1,242 @@
-import { useState } from 'react'
-import { useSelector, useDispatch } from 'react-redux'
-import { FiSearch } from 'react-icons/fi'
-import { updateOrderStatus } from '../../store/orderSlice'
-import { statusFlow, statusStyles } from '../../config/orderStatus'
-
-const tabs = ['all', 'processing', 'shipped', 'delivered', 'cancelled']
+import { useMemo, useState } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { FiEye, FiPrinter, FiTruck, FiCheckCircle, FiXCircle } from 'react-icons/fi'
+import DataTable from '../../components/erp/DataTable'
+import { StatusBadge } from '../../components/erp/StatusBadge'
+import OrderDetailDrawer from '../../components/erp/OrderDetailDrawer'
+import InvoiceModal from '../../components/erp/InvoiceModal'
+import { bulkUpdateOrderStatus } from '../../store/orderSlice'
+import { logActivity } from '../../store/auditSlice'
+import { addToast } from '../../store/uiSlice'
+import { formatCurrency, formatDate } from '../../utils/format'
 
 function AdminOrders() {
   const orders = useSelector((state) => state.orders.items)
+  const user = useSelector((state) => state.auth.user)
   const dispatch = useDispatch()
 
-  const [filter, setFilter] = useState('all')
-  const [term, setTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [paymentFilter, setPaymentFilter] = useState('all')
+  const [selectedOrderId, setSelectedOrderId] = useState(null)
+  const [invoiceOrder, setInvoiceOrder] = useState(null)
 
-  const query = term.trim().toLowerCase()
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId) || null
 
-  const visibleOrders = orders.filter((order) => {
-    const matchesStatus = filter === 'all' || order.status === filter
-    const matchesSearch =
-      !query ||
-      order.id.toLowerCase().includes(query) ||
-      order.shippingAddress.fullName.toLowerCase().includes(query)
-    return matchesStatus && matchesSearch
-  })
+  const filtered = useMemo(
+    () =>
+      orders.filter((o) => {
+        if (statusFilter !== 'all' && o.status !== statusFilter) return false
+        if (paymentFilter !== 'all' && o.paymentStatus !== paymentFilter) return false
+        return true
+      }),
+    [orders, statusFilter, paymentFilter]
+  )
 
-  const formatDate = (iso) =>
-    new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  const columns = [
+    {
+      key: 'id',
+      label: 'Order / Invoice',
+      sortable: true,
+      render: (o) => (
+        <div>
+          <p className="font-mono font-bold text-slate-900">{o.id}</p>
+          <p className="font-mono text-[10px] text-slate-400">{o.invoiceNumber}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      label: 'Customer',
+      sortable: true,
+      sortValue: (o) => o.shippingAddress?.fullName || '',
+      render: (o) => (
+        <div>
+          <p className="font-medium text-slate-900">{o.shippingAddress?.fullName}</p>
+          <p className="text-[11px] text-slate-400">{o.shippingAddress?.city}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'date',
+      label: 'Date',
+      sortable: true,
+      sortValue: (o) => new Date(o.date).getTime(),
+      render: (o) => <span className="text-slate-600 tabular-nums whitespace-nowrap">{formatDate(o.date)}</span>,
+    },
+    {
+      key: 'items',
+      label: 'Qty',
+      align: 'center',
+      sortable: true,
+      sortValue: (o) => o.items.reduce((s, i) => s + i.qty, 0),
+      render: (o) => (
+        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold tabular-nums">
+          {o.items.reduce((s, i) => s + i.qty, 0)} pcs
+        </span>
+      ),
+    },
+    {
+      key: 'paymentStatus',
+      label: 'Payment',
+      sortable: true,
+      render: (o) => (
+        <div>
+          <StatusBadge value={o.paymentStatus} size="xs" />
+          <p className="text-[10px] uppercase text-slate-400 mt-0.5">{o.paymentMethod}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Fulfillment',
+      sortable: true,
+      render: (o) => <StatusBadge value={o.status} size="xs" />,
+    },
+    {
+      key: 'total',
+      label: 'Total',
+      align: 'right',
+      sortable: true,
+      render: (o) => <span className="font-bold text-slate-900 tabular-nums">{formatCurrency(o.total)}</span>,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      render: (o) => (
+        <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            title="Inspect & Manage"
+            onClick={() => setSelectedOrderId(o.id)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-orange-600 hover:bg-orange-50 transition"
+          >
+            <FiEye size={15} />
+          </button>
+          <button
+            type="button"
+            title="Print Invoice"
+            onClick={() => setInvoiceOrder(o)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"
+          >
+            <FiPrinter size={15} />
+          </button>
+        </div>
+      ),
+    },
+  ]
 
-  const handleStatusChange = (order, newStatus) => {
-    if (!newStatus) return
-    if (newStatus === 'cancelled' && !window.confirm('Cancel this order?')) return
-    dispatch(updateOrderStatus({ id: order.id, status: newStatus }))
+  const handleBulkStatus = (ids, status, clear) => {
+    dispatch(bulkUpdateOrderStatus({ ids, status, by: user?.name || 'Admin' }))
+    dispatch(
+      logActivity({
+        actor: user?.name || 'Admin',
+        role: user?.role || 'admin',
+        module: 'Orders',
+        action: `Bulk Status → ${status}`,
+        details: `Applied "${status}" transition to ${ids.length} selected order(s)`,
+        severity: status === 'cancelled' ? 'warning' : 'success',
+      })
+    )
+    dispatch(addToast({ title: `Bulk Update Applied`, message: `Eligible orders marked as ${status}.`, type: 'success' }))
+    clear()
   }
 
   return (
-    <div>
-      {/* Search + filter tabs */}
-      <div className="flex flex-col gap-3 mb-4">
-        <div className="flex items-center border border-gray-300 rounded-md px-3 py-2 bg-white focus-within:border-orange-500 sm:max-w-sm">
-          <FiSearch size={14} className="text-gray-400 mr-2 shrink-0" />
-          <input
-            type="text"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="Search by order ID or customer name"
-            className="w-full outline-none text-sm"
-          />
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setFilter(tab)}
-              className={`px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm capitalize whitespace-nowrap border transition ${
-                filter === tab
-                  ? 'bg-orange-500 text-white border-orange-500'
-                  : 'bg-white text-gray-600 border-gray-300 hover:border-orange-500'
-              }`}
+    <>
+      <DataTable
+        data={filtered}
+        columns={columns}
+        selectable
+        onRowClick={(o) => setSelectedOrderId(o.id)}
+        searchPlaceholder="Search order ID, invoice, customer, city..."
+        searchKeys={[
+          'id',
+          'invoiceNumber',
+          'trackingNumber',
+          (o) => o.shippingAddress?.fullName,
+          (o) => o.shippingAddress?.city,
+        ]}
+        defaultSort={{ key: 'date', dir: 'desc' }}
+        exportFileName="markethub-orders"
+        exportColumns={[
+          { header: 'Order ID', key: 'id' },
+          { header: 'Invoice', key: 'invoiceNumber' },
+          { header: 'Date', accessor: (o) => formatDate(o.date) },
+          { header: 'Customer', accessor: (o) => o.shippingAddress?.fullName },
+          { header: 'City', accessor: (o) => o.shippingAddress?.city },
+          { header: 'Payment Method', key: 'paymentMethod' },
+          { header: 'Payment Status', key: 'paymentStatus' },
+          { header: 'Status', key: 'status' },
+          { header: 'Total (PKR)', key: 'total' },
+        ]}
+        onExportSuccess={(n) => dispatch(addToast({ title: 'Orders Exported', message: `${n} rows saved to CSV.`, type: 'info' }))}
+        filters={
+          <>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:border-orange-500"
             >
-              {tab}
+              <option value="all">All statuses</option>
+              <option value="processing">Processing</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <select
+              value={paymentFilter}
+              onChange={(e) => setPaymentFilter(e.target.value)}
+              className="px-2.5 py-2 text-xs bg-white border border-slate-200 rounded-lg outline-none focus:border-orange-500"
+            >
+              <option value="all">All payments</option>
+              <option value="paid">Paid</option>
+              <option value="pending">Pending</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="refunded">Refunded</option>
+            </select>
+          </>
+        }
+        bulkActions={(ids, clear) => (
+          <>
+            <button
+              type="button"
+              onClick={() => handleBulkStatus(ids, 'shipped', clear)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold"
+            >
+              <FiTruck size={12} /> Ship Selected
             </button>
-          ))}
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => handleBulkStatus(ids, 'delivered', clear)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+            >
+              <FiCheckCircle size={12} /> Deliver Selected
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBulkStatus(ids, 'cancelled', clear)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold"
+            >
+              <FiXCircle size={12} /> Cancel Selected
+            </button>
+          </>
+        )}
+      />
 
-      {visibleOrders.length === 0 ? (
-        <p className="text-center text-gray-500 text-sm py-12 bg-white border border-gray-200 rounded-lg">
-          No orders found.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {visibleOrders.map((order) => {
-            const nextOptions = statusFlow[order.status]
-            return (
-              <div key={order.id} className="bg-white border border-gray-200 rounded-lg p-3 sm:p-4">
+      <OrderDetailDrawer
+        order={selectedOrder}
+        open={Boolean(selectedOrder)}
+        onClose={() => setSelectedOrderId(null)}
+        onOpenInvoice={(ord) => setInvoiceOrder(ord)}
+      />
 
-                <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-semibold text-gray-900 break-all">{order.id}</p>
-                    <p className="text-[11px] sm:text-xs text-gray-500">{formatDate(order.date)}</p>
-                  </div>
-                  <span className={`text-[11px] sm:text-xs font-medium px-2.5 py-1 rounded-full capitalize ${statusStyles[order.status]}`}>
-                    {order.status}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs sm:text-sm mb-3">
-                  <div>
-                    <p className="text-gray-500 text-[11px]">Customer</p>
-                    <p className="text-gray-900">{order.shippingAddress.fullName}</p>
-                    <p className="text-gray-500 text-[11px]">{order.shippingAddress.city}</p>
-                  </div>
-                  <div>
-                    <p className="text-gray-500 text-[11px]">Items</p>
-                    <p className="text-gray-900">
-                      {order.items.reduce((sum, item) => sum + item.qty, 0)} pcs
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-gray-500 text-[11px]">Payment</p>
-                    <p className="text-gray-900 uppercase">{order.paymentMethod}</p>
-                    <p className="text-gray-500 text-[11px] capitalize">{order.paymentStatus}</p>
-                  </div>
-                  <div>
-                    <p className="text-gray-500 text-[11px]">Total</p>
-                    <p className="font-semibold text-orange-500">Rs. {order.total.toLocaleString()}</p>
-                  </div>
-                </div>
-
-                <div className="border-t border-gray-100 pt-3">
-                  {nextOptions.length > 0 ? (
-                    <select
-                      value=""
-                      onChange={(e) => handleStatusChange(order, e.target.value)}
-                      className="w-full sm:w-auto border border-gray-300 rounded-md px-3 py-1.5 text-xs sm:text-sm outline-none focus:border-orange-500 bg-white"
-                    >
-                      <option value="">Update status</option>
-                      {nextOptions.map((status) => (
-                        <option key={status} value={status} className="capitalize">
-                          Mark as {status}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p className="text-[11px] sm:text-xs text-gray-400">This order is final and cannot be changed.</p>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
+      <InvoiceModal
+        order={invoiceOrder}
+        open={Boolean(invoiceOrder)}
+        onClose={() => setInvoiceOrder(null)}
+      />
+    </>
   )
 }
 

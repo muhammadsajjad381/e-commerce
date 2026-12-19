@@ -1,90 +1,103 @@
 import { Link } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
-import { FiTrash2, FiShoppingCart, FiHeart } from 'react-icons/fi'
-import { removeFromWishlist } from '../store/wishlistSlice'
+import { FiTrash2, FiShoppingCart, FiHeart, FiArrowRight } from 'react-icons/fi'
+import { removeFromWishlist, clearWishlist } from '../store/wishlistSlice'
 import { addToCart } from '../store/cartSlice'
+import { addToast } from '../store/uiSlice'
+import { formatCurrency } from '../utils/format'
 
 function Wishlist() {
   const items = useSelector((state) => state.wishlist.items)
   const dispatch = useDispatch()
 
   const handleAddToCart = (item) => {
-    dispatch(addToCart({
-      id: item.id,
-      title: item.title,
-      price: item.price,
-      image: item.image,
-      qty: 1,
-    }))
+    dispatch(addToCart({ ...item, qty: 1 }))
+    dispatch(addToast({ title: 'Added to Cart', message: item.title, type: 'success' }))
+  }
+
+  const handleAddAll = () => {
+    items.forEach((item) => dispatch(addToCart({ ...item, qty: 1 })))
+    dispatch(addToast({ title: 'All Items Added to Cart', message: `${items.length} SKU(s) moved to cart.`, type: 'success' }))
   }
 
   if (items.length === 0) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-16 text-center">
-        <FiHeart size={40} className="mx-auto text-gray-300 mb-4" />
-        <p className="text-gray-500 text-base sm:text-lg mb-4"> WishList is empty</p>
-        <Link
-          to="/"
-          className="inline-block bg-orange-500 text-white px-6 py-2.5 rounded-md text-sm sm:text-base hover:bg-orange-600 transition"
-        >
-          Products 
-        </Link>
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
+        <div className="bg-white border border-slate-200 rounded-2xl p-12">
+          <FiHeart size={38} className="mx-auto text-slate-300 mb-3" />
+          <h1 className="text-lg font-bold text-slate-900 mb-1">Your wishlist is empty</h1>
+          <p className="text-xs text-slate-500 mb-5">Save SKUs here to track availability and move them into bulk orders later.</p>
+          <Link to="/" className="inline-flex items-center gap-2 bg-orange-600 text-white px-6 py-2.5 rounded-xl text-xs font-semibold hover:bg-orange-700">
+            Browse Products <FiArrowRight size={13} />
+          </Link>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-      <h1 className="text-lg sm:text-2xl font-semibold text-gray-900 mb-4 sm:mb-6">
-        My Wishlist ({items.length})
-      </h1>
-
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition"
+    <div className="max-w-7xl mx-auto px-3 sm:px-4 py-5 sm:py-7">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">
+            Saved Wishlist <span className="text-slate-400 font-medium text-base tabular-nums">({items.length})</span>
+          </h1>
+          <p className="text-xs text-slate-500">Quickly reorder or add your saved items into the shopping cart</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleAddAll}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-orange-600 transition"
           >
-            <Link to={`/product/${item.id}`} className="block relative">
-              <img
-                src={item.image}
-                alt={item.title}
-                className="w-full h-36 sm:h-44 md:h-48 object-cover"
-              />
+            <FiShoppingCart size={13} /> Add All to Cart
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatch(clearWishlist())}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-rose-600 text-xs font-semibold hover:bg-rose-50 transition"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+        {items.map((item) => (
+          <div key={item.id} className="bg-white rounded-xl border border-slate-200/80 overflow-hidden hover:shadow-md transition flex flex-col">
+            <Link to={`/product/${item.id}`} className="block relative bg-slate-100">
+              <img src={item.image} alt={item.title} className="w-full h-40 sm:h-48 object-cover" />
               <button
+                type="button"
                 onClick={(e) => {
                   e.preventDefault()
                   dispatch(removeFromWishlist(item.id))
                 }}
-                className="absolute top-2 right-2 bg-white rounded-full p-1.5 shadow hover:bg-red-50"
+                className="absolute top-2.5 right-2.5 bg-white/95 rounded-full p-2 shadow-sm border border-slate-200 hover:bg-rose-50 text-rose-600 transition"
+                aria-label="Remove from wishlist"
               >
-                <FiTrash2 size={16} className="text-red-500" />
+                <FiTrash2 size={14} />
               </button>
             </Link>
 
-            <div className="p-2.5 sm:p-3">
-              <Link to={`/product/${item.id}`}>
-                <h3 className="text-xs sm:text-sm text-gray-800 line-clamp-2 min-h-[2.2rem] sm:min-h-[2.5rem]">
+            <div className="p-3 sm:p-3.5 flex-1 flex flex-col">
+              <Link to={`/product/${item.id}`} className="flex-1">
+                <h3 className="text-xs sm:text-[13px] font-semibold text-slate-900 line-clamp-2 min-h-[2.2rem]">
                   {item.title}
                 </h3>
               </Link>
-
-              <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-                <span className="text-orange-500 font-bold text-sm sm:text-base">
-                  Rs. {item.price.toLocaleString()}
-                </span>
+              <div className="mt-2 flex items-baseline gap-2 flex-wrap">
+                <span className="text-slate-900 font-extrabold text-sm tabular-nums">{formatCurrency(item.price)}</span>
                 {item.oldPrice && (
-                  <span className="text-gray-400 text-xs line-through">
-                    Rs. {item.oldPrice.toLocaleString()}
-                  </span>
+                  <span className="text-slate-400 text-[11px] line-through tabular-nums">{formatCurrency(item.oldPrice)}</span>
                 )}
               </div>
-
               <button
+                type="button"
                 onClick={() => handleAddToCart(item)}
-                className="mt-2 w-full flex items-center justify-center gap-1.5 bg-gray-900 text-white text-xs sm:text-sm py-1.5 sm:py-2 rounded hover:bg-orange-500 transition"
+                className="mt-3 w-full flex items-center justify-center gap-1.5 bg-slate-900 text-white text-xs font-semibold py-2 rounded-lg hover:bg-orange-600 transition"
               >
-                <FiShoppingCart size={14} />
+                <FiShoppingCart size={13} />
                 Add to Cart
               </button>
             </div>

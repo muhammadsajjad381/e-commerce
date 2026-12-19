@@ -1,11 +1,14 @@
 import { createSlice } from '@reduxjs/toolkit'
+import { loadFromStorage, saveToStorage } from '../utils/format'
 
-const savedCart = JSON.parse(localStorage.getItem('cart')) || []
+const savedCart = loadFromStorage('cart', [])
+const savedPromo = loadFromStorage('mh_cart_promo', null)
 
 const cartSlice = createSlice({
   name: 'cart',
   initialState: {
-    items: savedCart,
+    items: Array.isArray(savedCart) ? savedCart : [],
+    promoCode: savedPromo,
   },
   reducers: {
     addToCart: (state, action) => {
@@ -13,32 +16,49 @@ const cartSlice = createSlice({
       const existing = state.items.find((item) => item.id === product.id)
 
       if (existing) {
-        existing.qty += product.qty
+        const nextQty = existing.qty + (product.qty || 1)
+        existing.qty = product.stock ? Math.min(product.stock, nextQty) : nextQty
+        if (product.stock !== undefined) existing.stock = product.stock
+        if (product.seller) existing.seller = product.seller
+        if (product.sku) existing.sku = product.sku
       } else {
-        state.items.push(product)
+        state.items.push({
+          ...product,
+          qty: product.qty || 1,
+        })
       }
 
-      localStorage.setItem('cart', JSON.stringify(state.items))
+      saveToStorage('cart', state.items)
     },
 
     removeFromCart: (state, action) => {
       state.items = state.items.filter((item) => item.id !== action.payload)
-      localStorage.setItem('cart', JSON.stringify(state.items))
+      saveToStorage('cart', state.items)
     },
 
     updateQty: (state, action) => {
       const { id, qty } = action.payload
-      const item = state.items.find((item) => item.id === id)
-      if (item) item.qty = qty
-      localStorage.setItem('cart', JSON.stringify(state.items))
+      const item = state.items.find((i) => i.id === id)
+      if (item) {
+        const safeQty = Math.max(1, Number(qty) || 1)
+        item.qty = item.stock ? Math.min(item.stock, safeQty) : safeQty
+      }
+      saveToStorage('cart', state.items)
+    },
+
+    applyPromo: (state, action) => {
+      state.promoCode = action.payload || null
+      saveToStorage('mh_cart_promo', state.promoCode)
     },
 
     clearCart: (state) => {
       state.items = []
-      localStorage.setItem('cart', JSON.stringify([]))
+      state.promoCode = null
+      saveToStorage('cart', [])
+      saveToStorage('mh_cart_promo', null)
     },
   },
 })
 
-export const { addToCart, removeFromCart, updateQty, clearCart } = cartSlice.actions
+export const { addToCart, removeFromCart, updateQty, applyPromo, clearCart } = cartSlice.actions
 export default cartSlice.reducer

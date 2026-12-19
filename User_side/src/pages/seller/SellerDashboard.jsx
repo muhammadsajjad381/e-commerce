@@ -1,175 +1,412 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
-import { FiPlus, FiEdit2, FiTrash2, FiEye, FiSearch, FiBox, FiTrendingUp, FiDollarSign, FiAlertTriangle } from 'react-icons/fi'
+import {
+  FiPlus,
+  FiEdit2,
+  FiTrash2,
+  FiEye,
+  FiBox,
+  FiTrendingUp,
+  FiDollarSign,
+  FiAlertTriangle,
+  FiGrid,
+  FiPackage,
+  FiSliders,
+  FiPrinter,
+  FiBarChart2,
+} from 'react-icons/fi'
+import ErpShell from '../../components/erp/ErpShell'
+import KpiCard from '../../components/erp/KpiCard'
+import DataTable from '../../components/erp/DataTable'
+import { StatusBadge, StockBadge } from '../../components/erp/StatusBadge'
+import StockAdjustModal from '../../components/erp/StockAdjustModal'
+import OrderDetailDrawer from '../../components/erp/OrderDetailDrawer'
+import InvoiceModal from '../../components/erp/InvoiceModal'
+import { ConfirmDialog } from '../../components/erp/Modal'
+import { HorizontalBarList, RevenueAreaChart } from '../../components/erp/Charts'
 import { deleteProduct } from '../../store/productSlice'
+import { logActivity } from '../../store/auditSlice'
+import { addToast } from '../../store/uiSlice'
 import { CURRENT_SELLER } from '../../config/seller'
-
-function StockBadge({ stock }) {
-  if (stock === 0) {
-    return <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-600">Out of stock</span>
-  }
-  if (stock <= 5) {
-    return <span className="text-[11px] px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700">Low stock: {stock}</span>
-  }
-  return <span className="text-[11px] px-2 py-0.5 rounded-full bg-green-100 text-green-700">In stock: {stock}</span>
-}
+import { calculateMarginPercent, formatCompactCurrency, formatCurrency, formatDate } from '../../utils/format'
 
 function SellerDashboard() {
   const dispatch = useDispatch()
   const allProducts = useSelector((state) => state.products.items)
   const orders = useSelector((state) => state.orders.items)
-  const [term, setTerm] = useState('')
+  const settings = useSelector((state) => state.settings)
+  const user = useSelector((state) => state.auth.user)
 
-  const myProducts = allProducts.filter((p) => p.seller === CURRENT_SELLER)
-  const myIds = new Set(myProducts.map((p) => p.id))
+  const [activeTab, setActiveTab] = useState('overview')
+  const [adjustTarget, setAdjustTarget] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [selectedOrderId, setSelectedOrderId] = useState(null)
+  const [invoiceOrder, setInvoiceOrder] = useState(null)
 
-  // Sales: count items from non-cancelled orders that belong to this seller
-  let unitsSold = 0
-  let revenue = 0
-  orders
-    .filter((order) => order.status !== 'cancelled')
-    .forEach((order) => {
-      order.items.forEach((item) => {
-        if (myIds.has(item.id)) {
-          unitsSold += item.qty
-          revenue += item.price * item.qty
-        }
-      })
-    })
+  const commissionRate = settings.commissionRate ?? 0.1
+  const myProducts = useMemo(() => allProducts.filter((p) => p.seller === CURRENT_SELLER), [allProducts])
+  const myIds = useMemo(() => new Set(myProducts.map((p) => p.id)), [myProducts])
 
-  const lowStockCount = myProducts.filter((p) => p.stock <= 5).length
-
-  const visibleProducts = myProducts.filter((p) =>
-    p.title.toLowerCase().includes(term.trim().toLowerCase())
+  const myOrders = useMemo(
+    () => orders.filter((o) => o.items.some((it) => myIds.has(it.id) || it.seller === CURRENT_SELLER)),
+    [orders, myIds]
   )
 
-  const handleDelete = (product) => {
-    if (window.confirm(`Delete "${product.title}"? This cannot be undone.`)) {
-      dispatch(deleteProduct(product.id))
-    }
-  }
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId) || null
 
-  const stats = [
-    { label: 'My Products', value: myProducts.length, icon: FiBox },
-    { label: 'Units Sold', value: unitsSold, icon: FiTrendingUp },
-    { label: 'Revenue', value: `Rs. ${revenue.toLocaleString()}`, icon: FiDollarSign },
-    { label: 'Low / Out of Stock', value: lowStockCount, icon: FiAlertTriangle },
+  const analytics = useMemo(() => {
+    let unitsSold = 0
+    let revenue = 0
+    const skuSales = {}
+    const byDate = {}
+
+    myOrders
+      .filter((o) => o.status !== 'cancelled')
+      .forEach((o) => {
+        const key = new Date(o.date).toISOString().slice(0, 10)
+        o.items.forEach((it) => {
+          if (myIds.has(it.id) || it.seller === CURRENT_SELLER) {
+            const lineVal = it.price * it.qty
+            unitsSold += it.qty
+            revenue += lineVal
+            skuSales[it.title] = (skuSales[it.title] || 0) + lineVal
+            if (!byDate[key]) byDate[key] = { date: key, value: 0, orders: 0 }
+            byDate[key].value += lineVal
+            byDate[key].orders += 1
+          }
+        })
+      })
+
+    const commission = Math.round(revenue * commissionRate)
+    const netPayout = revenue - commission
+    const lowStock = myProducts.filter((p) => p.stock <= (p.reorderPoint || 5))
+
+    const salesTrend = Object.values(byDate)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((d) => ({
+        label: new Date(d.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        fullLabel: formatDate(d.date),
+        value: d.value,
+        orders: d.orders,
+      }))
+
+    const topSkus = Object.entries(skuSales)
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 5)
+
+    return { unitsSold, revenue, commission, netPayout, lowStock, salesTrend, topSkus }
+  }, [myOrders, myProducts, myIds, commissionRate])
+
+  const navGroups = [
+    {
+      label: 'Seller Portal',
+      items: [
+        { id: 'overview', label: 'Store Overview', icon: FiGrid },
+        { id: 'inventory', label: 'My Inventory', icon: FiBox, badge: analytics.lowStock.length },
+        { id: 'orders', label: 'Store Orders', icon: FiPackage, badge: myOrders.filter((o) => o.status === 'processing').length },
+        { id: 'analytics', label: 'Analytics & Payouts', icon: FiBarChart2 },
+      ],
+    },
+    {
+      label: 'Catalog Actions',
+      items: [{ id: 'new-product', label: 'Add New SKU', icon: FiPlus, to: '/seller/products/new' }],
+    },
   ]
 
-  return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3 mb-4 sm:mb-6">
-        <div>
-          <h1 className="text-lg sm:text-2xl font-semibold text-gray-900">Seller Dashboard</h1>
-          <p className="text-xs sm:text-sm text-gray-500">Store: {CURRENT_SELLER}</p>
+  const productColumns = [
+    {
+      key: 'title',
+      label: 'Product / SKU',
+      sortable: true,
+      render: (p) => (
+        <div className="flex items-center gap-3 min-w-[200px]">
+          <img src={p.image} alt={p.title} className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-semibold text-slate-900 truncate max-w-[220px]">{p.title}</p>
+            <p className="font-mono text-[10px] text-slate-400">
+              {p.sku} · <span className="font-sans capitalize">{p.condition}</span>
+            </p>
+          </div>
         </div>
+      ),
+    },
+    {
+      key: 'price',
+      label: 'Price / Margin',
+      align: 'right',
+      sortable: true,
+      render: (p) => (
+        <div className="tabular-nums">
+          <p className="font-bold text-slate-900">{formatCurrency(p.price)}</p>
+          <p className="text-[10px] text-emerald-700 font-medium">{calculateMarginPercent(p.price, p.costPrice)}% margin</p>
+        </div>
+      ),
+    },
+    {
+      key: 'stock',
+      label: 'Stock',
+      sortable: true,
+      render: (p) => <StockBadge stock={p.stock} reorderPoint={p.reorderPoint} />,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (p) => <StatusBadge value={p.status || 'active'} size="xs" />,
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      render: (p) => (
+        <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => setAdjustTarget(p)}
+            title="Adjust Stock"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-orange-600 hover:bg-orange-50"
+          >
+            <FiSliders size={14} />
+          </button>
+          <Link to={`/product/${p.id}`} title="View" className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100">
+            <FiEye size={14} />
+          </Link>
+          <Link to={`/seller/products/${p.id}/edit`} title="Edit" className="p-1.5 rounded-lg text-slate-500 hover:text-sky-600 hover:bg-sky-50">
+            <FiEdit2 size={14} />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setDeleteTarget(p)}
+            title="Delete"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+          >
+            <FiTrash2 size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ]
+
+  const orderColumns = [
+    {
+      key: 'id',
+      label: 'Order / Invoice',
+      sortable: true,
+      render: (o) => (
+        <div>
+          <p className="font-mono font-bold text-slate-900">{o.id}</p>
+          <p className="font-mono text-[10px] text-slate-400">{o.invoiceNumber}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      label: 'Buyer',
+      render: (o) => (
+        <div>
+          <p className="font-medium text-slate-900">{o.shippingAddress?.fullName}</p>
+          <p className="text-[11px] text-slate-400">{o.shippingAddress?.city}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'date',
+      label: 'Date',
+      sortable: true,
+      sortValue: (o) => new Date(o.date).getTime(),
+      render: (o) => <span className="text-slate-600 tabular-nums">{formatDate(o.date)}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (o) => <StatusBadge value={o.status} size="xs" />,
+    },
+    {
+      key: 'total',
+      label: 'Order Total',
+      align: 'right',
+      sortable: true,
+      render: (o) => <span className="font-bold text-slate-900 tabular-nums">{formatCurrency(o.total)}</span>,
+    },
+    {
+      key: 'actions',
+      label: '',
+      align: 'right',
+      render: (o) => (
+        <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => setSelectedOrderId(o.id)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-orange-600 hover:bg-orange-50"
+            title="Manage Order"
+          >
+            <FiEye size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setInvoiceOrder(o)}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+            title="Invoice"
+          >
+            <FiPrinter size={14} />
+          </button>
+        </div>
+      ),
+    },
+  ]
+
+  const titles = {
+    overview: { t: 'Seller Store Overview', d: `Live ERP metrics for vendor store: ${CURRENT_SELLER}` },
+    inventory: { t: 'My SKU Inventory', d: 'Manage pricing, margins, stock levels, and storefront availability' },
+    orders: { t: 'Incoming Store Orders', d: 'Process buyer shipments containing your store SKUs' },
+    analytics: { t: 'Sales Analytics & Payouts', d: 'Revenue velocity, top-performing SKUs, and net vendor earnings' },
+  }
+
+  return (
+    <ErpShell
+      portalName="Seller ERP"
+      portalSubtitle={CURRENT_SELLER}
+      navGroups={navGroups}
+      activeId={activeTab}
+      onSelectNav={setActiveTab}
+      pageTitle={titles[activeTab].t}
+      pageDescription={titles[activeTab].d}
+      headerActions={
         <Link
           to="/seller/products/new"
-          className="flex items-center gap-1.5 bg-orange-500 text-white px-4 py-2 rounded-md text-sm hover:bg-orange-600 transition"
+          className="inline-flex items-center gap-1.5 bg-orange-600 text-white px-4 py-2 rounded-xl text-xs font-semibold hover:bg-orange-700 transition shadow-sm"
         >
-          <FiPlus size={16} />
-          Add Product
+          <FiPlus size={14} /> Add Product SKU
         </Link>
-      </div>
-
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        {stats.map((stat) => {
-          const Icon = stat.icon
-          return (
-            <div key={stat.label} className="bg-white border border-gray-200 rounded-lg p-3 sm:p-4">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] sm:text-xs text-gray-500">{stat.label}</span>
-                <Icon size={16} className="text-orange-500" />
-              </div>
-              <p className="text-base sm:text-xl font-bold text-gray-900 break-words">{stat.value}</p>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Product list */}
-      <div className="bg-white border border-gray-200 rounded-lg">
-        <div className="flex items-center justify-between flex-wrap gap-3 p-3 sm:p-4 border-b border-gray-100">
-          <h2 className="text-sm sm:text-base font-semibold text-gray-900">My Products</h2>
-          <div className="flex items-center border border-gray-300 rounded-md px-3 py-1.5 w-full sm:w-64 focus-within:border-orange-500">
-            <FiSearch size={14} className="text-gray-400 mr-2 shrink-0" />
-            <input
-              type="text"
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              placeholder="Search my products"
-              className="w-full outline-none text-sm"
+      }
+    >
+      {(activeTab === 'overview' || activeTab === 'analytics') && (
+        <div className="flex flex-col gap-5 mb-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <KpiCard
+              label="Store Gross Sales"
+              value={formatCurrency(analytics.revenue)}
+              delta="+18.4%"
+              subtext={`${analytics.unitsSold} units shipped`}
+              icon={FiDollarSign}
+              accent="orange"
+              sparkData={[8, 12, 10, 16, 19, 24, 29]}
+            />
+            <KpiCard
+              label="Estimated Net Payout"
+              value={formatCurrency(analytics.netPayout)}
+              subtext={`After ${Math.round(commissionRate * 100)}% platform fee`}
+              icon={FiTrendingUp}
+              accent="emerald"
+              sparkData={[6, 9, 8, 14, 17, 21, 26]}
+            />
+            <KpiCard
+              label="Active Listed SKUs"
+              value={myProducts.length}
+              subtext={`${myOrders.length} orders received`}
+              icon={FiBox}
+              accent="sky"
+              onClick={() => setActiveTab('inventory')}
+            />
+            <KpiCard
+              label="Low / Stockout SKUs"
+              value={analytics.lowStock.length}
+              delta={analytics.lowStock.length > 0 ? 'Restock soon' : 'All stocked'}
+              deltaPositive={analytics.lowStock.length === 0}
+              icon={FiAlertTriangle}
+              accent="rose"
+              onClick={() => setActiveTab('inventory')}
             />
           </div>
-        </div>
 
-        {myProducts.length === 0 ? (
-          <div className="text-center py-14 px-4">
-            <FiBox size={40} className="mx-auto text-gray-300 mb-3" />
-            <p className="text-gray-500 text-sm sm:text-base mb-4">You have not listed any products yet.</p>
-            <Link
-              to="/seller/products/new"
-              className="inline-block bg-orange-500 text-white px-5 py-2 rounded-md text-sm hover:bg-orange-600 transition"
-            >
-              Add Your First Product
-            </Link>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <div className="xl:col-span-7 bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <h2 className="text-sm font-bold text-slate-900 mb-1">Store Revenue Trend</h2>
+              <p className="text-xs text-slate-500 mb-4">Daily order value attributed to {CURRENT_SELLER}</p>
+              <RevenueAreaChart data={analytics.salesTrend} />
+            </div>
+            <div className="xl:col-span-5 bg-white border border-slate-200/80 rounded-xl p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <h2 className="text-sm font-bold text-slate-900 mb-1">Top Performing SKUs</h2>
+              <p className="text-xs text-slate-500 mb-4">Ranked by cumulative store revenue</p>
+              {analytics.topSkus.length > 0 ? (
+                <HorizontalBarList items={analytics.topSkus} valueFormatter={(v) => formatCompactCurrency(v)} />
+              ) : (
+                <p className="text-xs text-slate-400 py-10 text-center">No sales data yet.</p>
+              )}
+            </div>
           </div>
-        ) : visibleProducts.length === 0 ? (
-          <p className="text-center text-gray-500 text-sm py-10">No products match your search.</p>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {visibleProducts.map((product) => (
-              <li key={product.id} className="flex items-center gap-3 p-3 sm:p-4">
-                <img
-                  src={product.image}
-                  alt={product.title}
-                  className="w-14 h-14 sm:w-16 sm:h-16 object-cover rounded border border-gray-200 shrink-0"
-                />
+        </div>
+      )}
 
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs sm:text-sm text-gray-900 font-medium line-clamp-1">{product.title}</p>
-                  <div className="flex items-center gap-2 flex-wrap mt-1">
-                    <span className="text-xs sm:text-sm text-orange-500 font-semibold">
-                      Rs. {product.price.toLocaleString()}
-                    </span>
-                    <span className="text-[11px] text-gray-400 capitalize">{product.condition}</span>
-                    <StockBadge stock={product.stock} />
-                  </div>
-                </div>
+      {(activeTab === 'overview' || activeTab === 'inventory') && (
+        <DataTable
+          data={myProducts}
+          columns={productColumns}
+          searchPlaceholder="Search my SKUs, titles, bins..."
+          searchKeys={['title', 'sku', 'category', 'warehouseBin']}
+          exportFileName="my-store-inventory"
+          exportColumns={[
+            { header: 'SKU', key: 'sku' },
+            { header: 'Title', key: 'title' },
+            { header: 'Price', key: 'price' },
+            { header: 'Cost Price', key: 'costPrice' },
+            { header: 'Stock', key: 'stock' },
+            { header: 'Status', key: 'status' },
+          ]}
+          onExportSuccess={(n) => dispatch(addToast({ title: 'Store Inventory Exported', message: `${n} SKUs saved.`, type: 'info' }))}
+        />
+      )}
 
-                <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                  <Link
-                    to={`/product/${product.id}`}
-                    title="View"
-                    className="p-2 text-gray-500 hover:text-orange-500 hover:bg-gray-50 rounded"
-                  >
-                    <FiEye size={16} />
-                  </Link>
-                  <Link
-                    to={`/seller/products/${product.id}/edit`}
-                    title="Edit"
-                    className="p-2 text-gray-500 hover:text-blue-500 hover:bg-gray-50 rounded"
-                  >
-                    <FiEdit2 size={16} />
-                  </Link>
-                  <button
-                    onClick={() => handleDelete(product)}
-                    title="Delete"
-                    className="p-2 text-gray-500 hover:text-red-500 hover:bg-gray-50 rounded"
-                  >
-                    <FiTrash2 size={16} />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+      {activeTab === 'orders' && (
+        <DataTable
+          data={myOrders}
+          columns={orderColumns}
+          onRowClick={(o) => setSelectedOrderId(o.id)}
+          searchPlaceholder="Search order ID, buyer name, city..."
+          searchKeys={['id', 'invoiceNumber', (o) => o.shippingAddress?.fullName, (o) => o.shippingAddress?.city]}
+          defaultSort={{ key: 'date', dir: 'desc' }}
+          exportFileName="my-store-orders"
+          exportColumns={[
+            { header: 'Order ID', key: 'id' },
+            { header: 'Buyer', accessor: (o) => o.shippingAddress?.fullName },
+            { header: 'Date', accessor: (o) => formatDate(o.date) },
+            { header: 'Status', key: 'status' },
+            { header: 'Total', key: 'total' },
+          ]}
+        />
+      )}
+
+      <StockAdjustModal product={adjustTarget} open={Boolean(adjustTarget)} onClose={() => setAdjustTarget(null)} />
+      <OrderDetailDrawer
+        order={selectedOrder}
+        open={Boolean(selectedOrder)}
+        onClose={() => setSelectedOrderId(null)}
+        onOpenInvoice={(o) => setInvoiceOrder(o)}
+      />
+      <InvoiceModal order={invoiceOrder} open={Boolean(invoiceOrder)} onClose={() => setInvoiceOrder(null)} />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete Product SKU?"
+        message={`Permanently delete "${deleteTarget?.title}" (${deleteTarget?.sku})? This action cannot be undone.`}
+        confirmLabel="Delete SKU"
+        onConfirm={() => {
+          dispatch(deleteProduct(deleteTarget.id))
+          dispatch(
+            logActivity({
+              actor: user?.name || CURRENT_SELLER,
+              role: 'seller',
+              module: 'Inventory',
+              action: 'Seller SKU Deleted',
+              details: `${deleteTarget.sku} (${deleteTarget.title}) removed by vendor`,
+              severity: 'warning',
+            })
+          )
+          dispatch(addToast({ title: 'SKU Deleted', message: deleteTarget.title, type: 'warning' }))
+        }}
+      />
+    </ErpShell>
   )
 }
 
