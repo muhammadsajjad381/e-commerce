@@ -4,8 +4,8 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1041',
     date: '2026-12-06T10:15:00.000Z',
     items: [
-      { id: 1, title: 'Wireless Bluetooth Headphones Over-Ear', price: 2499, qty: 2, image: '/images/products/headphones-3.jpg', seller: 'TechWorld Store', sku: 'MH-ELE-1001' },
-      { id: 6, title: 'Gaming Mouse RGB Wired', price: 1499, qty: 1, image: '/images/products/gaming-mouse-1.jpg', seller: 'GadgetZone', sku: 'MH-ELE-1006' },
+      { id: 1, title: 'Wireless Bluetooth Headphones Over-Ear', price: 2499, qty: 2, image: '/images/products/headphones-3.jpeg', seller: 'TechWorld Store', sku: 'MH-ELE-1001' },
+      { id: 6, title: 'Gaming Mouse RGB Wired', price: 1499, qty: 1, image: '/images/products/gaming-mouse-1.jpeg', seller: 'GadgetZone', sku: 'MH-ELE-1006' },
     ],
     shippingAddress: {
       fullName: 'Usman Siddiqui',
@@ -13,7 +13,7 @@ export const seedOrders = [
       city: 'Lahore',
       address: '44-C Model Town Extension, Main Boulevard',
       notes: 'Call before delivery',
-    },
+    }, 
     paymentMethod: 'card',
     paymentStatus: 'paid',
     subtotal: 6497,
@@ -36,8 +36,8 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1042',
     date: '2026-12-09T14:22:00.000Z',
     items: [
-      { id: 11, title: 'Chronograph Smart Watch AMOLED', price: 5499, qty: 1, image: '/images/products/watch-1.jpg', seller: 'My Store', sku: 'MH-ELE-1011' },
-      { id: 10, title: 'Executive Oxford Button-Down Shirt', price: 1850, qty: 2, image: '/images/products/shirt-3.jpg', seller: 'My Store', sku: 'MH-FAS-1010' },
+      { id: 11, title: 'Chronograph Smart Watch AMOLED', price: 5499, qty: 1, image: '/images/products/watch-1.jpeg', seller: 'My Store', sku: 'MH-ELE-1011' },
+      { id: 10, title: 'Executive Oxford Button-Down Shirt', price: 1850, qty: 2, image: '/images/products/shirt-3.jpeg', seller: 'My Store', sku: 'MH-FAS-1010' },
     ],
     shippingAddress: {
       fullName: 'Ayesha Malik',
@@ -68,8 +68,8 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1043',
     date: '2026-12-11T09:40:00.000Z',
     items: [
-      { id: 5, title: 'Leather Handbag for Women', price: 2899, qty: 1, image: '/images/products/handbag-1.jpg', seller: 'Fashion Hub', sku: 'MH-FAS-1005' },
-      { id: 7, title: 'Ceramic Coffee Mug Set of 6', price: 999, qty: 2, image: '/images/products/mug-set-1.jpg', seller: 'Home Essentials', sku: 'MH-HOM-1007' },
+      { id: 5, title: 'Leather Handbag for Women', price: 2899, qty: 1, image: '/images/products/handbag-1.jpeg', seller: 'Fashion Hub', sku: 'MH-FAS-1005' },
+      { id: 7, title: 'Ceramic Coffee Mug Set of 6', price: 999, qty: 2, image: '/images/products/mug-set-1.jpeg', seller: 'Home Essentials', sku: 'MH-HOM-1007' },
     ],
     shippingAddress: {
       fullName: 'Sana Farooq',
@@ -100,7 +100,7 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1044',
     date: '2026-12-13T17:10:00.000Z',
     items: [
-      { id: 9, title: 'Studio Over-Ear Headphones Pro Edition', price: 4199, qty: 2, image: '/images/products/headphones-1.jpg', seller: 'My Store', sku: 'MH-ELE-1009' },
+      { id: 9, title: 'Studio Over-Ear Headphones Pro Edition', price: 4199, qty: 2, image: '/images/products/headphones-1.jpeg', seller: 'My Store', sku: 'MH-ELE-1009' },
     ],
     shippingAddress: {
       fullName: 'Hamza Qureshi',
@@ -130,7 +130,7 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1045',
     date: '2026-12-14T12:05:00.000Z',
     items: [
-      { id: 8, title: 'Running Shoes for Men', price: 3299, qty: 1, image: '/images/products/running-shoes-1.jpg', seller: 'Sports Zone', sku: 'MH-FAS-1008' },
+      { id: 8, title: 'Running Shoes for Men', price: 3299, qty: 1, image: '/images/products/running-shoes-1.jpeg', seller: 'Sports Zone', sku: 'MH-FAS-1008' },
     ],
     shippingAddress: {
       fullName: 'Zainab Hussain',
@@ -160,8 +160,8 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1046',
     date: '2026-12-16T11:30:00.000Z',
     items: [
-      { id: 3, title: 'Smart Watch Fitness Tracker', price: 3599, qty: 2, image: '/images/products/watch-2.jpg', seller: 'GadgetZone', sku: 'MH-ELE-1003' },
-      { id: 4, title: 'Stainless Steel Kitchen Knife Set', price: 1899, qty: 1, image: '/images/products/knife-set-2.jpg', seller: 'Home Essentials', sku: 'MH-HOM-1004' },
+      { id: 3, title: 'Smart Watch Fitness Tracker', price: 3599, qty: 2, image: '/images/products/watch-2.jpeg', seller: 'GadgetZone', sku: 'MH-ELE-1003' },
+      { id: 4, title: 'Stainless Steel Kitchen Knife Set', price: 1899, qty: 1, image: '/images/products/knife-set-2.jpeg', seller: 'Home Essentials', sku: 'MH-HOM-1004' },
     ],
     shippingAddress: {
       fullName: 'Kamran Akmal',
@@ -191,8 +191,8 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1047',
     date: '2026-12-18T09:12:00.000Z',
     items: [
-      { id: 2, title: "Men's Casual Cotton Shirt", price: 1299, qty: 3, image: '/images/products/shirt-2.jpg', seller: 'Fashion Hub', sku: 'MH-FAS-1002' },
-      { id: 10, title: 'Executive Oxford Button-Down Shirt', price: 1850, qty: 1, image: '/images/products/shirt-3.jpg', seller: 'My Store', sku: 'MH-FAS-1010' },
+      { id: 2, title: "Men's Casual Cotton Shirt", price: 1299, qty: 3, image: '/images/products/shirt-2.jpeg', seller: 'Fashion Hub', sku: 'MH-FAS-1002' },
+      { id: 10, title: 'Executive Oxford Button-Down Shirt', price: 1850, qty: 1, image: '/images/products/shirt-3.jpeg', seller: 'My Store', sku: 'MH-FAS-1010' },
     ],
     shippingAddress: {
       fullName: 'Usman Siddiqui',
@@ -221,8 +221,8 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1048',
     date: '2026-12-19T08:45:00.000Z',
     items: [
-      { id: 11, title: 'Chronograph Smart Watch AMOLED', price: 5499, qty: 1, image: '/images/products/watch-1.jpg', seller: 'My Store', sku: 'MH-ELE-1011' },
-      { id: 9, title: 'Studio Over-Ear Headphones Pro Edition', price: 4199, qty: 1, image: '/images/products/headphones-1.jpg', seller: 'My Store', sku: 'MH-ELE-1009' },
+      { id: 11, title: 'Chronograph Smart Watch AMOLED', price: 5499, qty: 1, image: '/images/products/watch-1.jpeg', seller: 'My Store', sku: 'MH-ELE-1011' },
+      { id: 9, title: 'Studio Over-Ear Headphones Pro Edition', price: 4199, qty: 1, image: '/images/products/headphones-1.jpeg', seller: 'My Store', sku: 'MH-ELE-1009' },
     ],
     shippingAddress: {
       fullName: 'Fatima Noor',
@@ -251,7 +251,7 @@ export const seedOrders = [
     invoiceNumber: 'INV-MH-1049',
     date: '2026-12-19T11:20:00.000Z',
     items: [
-      { id: 7, title: 'Ceramic Coffee Mug Set of 6', price: 999, qty: 1, image: '/images/products/mug-set-1.jpg', seller: 'Home Essentials', sku: 'MH-HOM-1007' },
+      { id: 7, title: 'Ceramic Coffee Mug Set of 6', price: 999, qty: 1, image: '/images/products/mug-set-1.jpeg', seller: 'Home Essentials', sku: 'MH-HOM-1007' },
     ],
     shippingAddress: {
       fullName: 'Ali Haider',

@@ -1,27 +1,55 @@
 import { createSlice } from '@reduxjs/toolkit'
 import { dummyProducts } from '../data/products'
-import { generateSku, loadFromStorage, saveToStorage } from '../utils/format'
+import { generateSku, loadFromStorage, normalizeImageUrl, saveToStorage } from '../utils/format'
 
-const hydrateProduct = (p, idx = 0) => ({
-  ...p,
-  sku: p.sku || generateSku(p.category, p.id || idx + 1),
-  brand: p.brand || p.seller || 'MarketHub',
-  costPrice: Number.isFinite(Number(p.costPrice))
-    ? Number(p.costPrice)
-    : Math.round((Number(p.price) || 0) * 0.62),
-  reorderPoint: Number.isFinite(Number(p.reorderPoint)) ? Number(p.reorderPoint) : 6,
-  warehouseBin: p.warehouseBin || 'WH-LHR-A1',
-  status: p.status || 'active',
-  images: Array.isArray(p.images) && p.images.length > 0 ? p.images : [p.image].filter(Boolean),
-  updatedAt: p.updatedAt || new Date().toISOString(),
-})
+const CATALOG_VERSION = 'v2-jpeg-28skus'
+
+const hydrateProduct = (p, idx = 0) => {
+  const fixedImage = normalizeImageUrl(p.image)
+  const fixedImages =
+    Array.isArray(p.images) && p.images.length > 0
+      ? p.images.map(normalizeImageUrl)
+      : [fixedImage].filter(Boolean)
+
+  return {
+    ...p,
+    image: fixedImage || fixedImages[0],
+    images: fixedImages,
+    sku: p.sku || generateSku(p.category, p.id || idx + 1),
+    brand: p.brand || p.seller || 'MarketHub',
+    costPrice: Number.isFinite(Number(p.costPrice))
+      ? Number(p.costPrice)
+      : Math.round((Number(p.price) || 0) * 0.62),
+    reorderPoint: Number.isFinite(Number(p.reorderPoint)) ? Number(p.reorderPoint) : 6,
+    warehouseBin: p.warehouseBin || 'WH-LHR-A1',
+    status: p.status || 'active',
+    updatedAt: p.updatedAt || new Date().toISOString(),
+  }
+}
 
 const loadProducts = () => {
   const saved = loadFromStorage('products', null)
+  const savedVersion = loadFromStorage('mh_catalog_version', null)
+
+  // If browser cached legacy .jpg catalog, automatically upgrade to fresh .jpeg 28-SKU seed
+  // while keeping any custom products the user created (ids > 100000).
+  if (savedVersion !== CATALOG_VERSION) {
+    const customUserProducts = Array.isArray(saved)
+      ? saved.filter((p) => Number(p.id) > 100000).map(hydrateProduct)
+      : []
+    const fresh = [...customUserProducts, ...dummyProducts.map(hydrateProduct)]
+    saveToStorage('products', fresh)
+    saveToStorage('mh_catalog_version', CATALOG_VERSION)
+    return fresh
+  }
+
   if (Array.isArray(saved) && saved.length > 0) {
     return saved.map(hydrateProduct)
   }
-  return dummyProducts.map(hydrateProduct)
+  const fresh = dummyProducts.map(hydrateProduct)
+  saveToStorage('products', fresh)
+  saveToStorage('mh_catalog_version', CATALOG_VERSION)
+  return fresh
 }
 
 const persist = (items) => saveToStorage('products', items)

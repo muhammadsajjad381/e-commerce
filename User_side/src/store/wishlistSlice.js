@@ -1,7 +1,10 @@
 import { createSlice } from '@reduxjs/toolkit'
-import { loadFromStorage, saveToStorage } from '../utils/format'
+import { loadFromStorage, normalizeImageUrl, saveToStorage } from '../utils/format'
 
-const savedWishlist = loadFromStorage('wishlist', [])
+const rawWishlist = loadFromStorage('wishlist', [])
+const savedWishlist = Array.isArray(rawWishlist)
+  ? rawWishlist.map((item) => ({ ...item, image: normalizeImageUrl(item.image) }))
+  : []
 
 const wishlistSlice = createSlice({
   name: 'wishlist',

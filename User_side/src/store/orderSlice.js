@@ -1,10 +1,13 @@
 import { createSlice } from '@reduxjs/toolkit'
 import { statusFlow } from '../config/orderStatus'
 import { seedOrders } from '../data/seedOrders'
-import { loadFromStorage, saveToStorage } from '../utils/format'
+import { loadFromStorage, normalizeImageUrl, saveToStorage } from '../utils/format'
 
 const hydrateOrder = (o) => ({
   ...o,
+  items: Array.isArray(o.items)
+    ? o.items.map((it) => ({ ...it, image: normalizeImageUrl(it.image) }))
+    : [],
   invoiceNumber: o.invoiceNumber || `INV-${String(o.id || '').replace(/^ORD-/, '').slice(-6)}`,
   discount: Number(o.discount) || 0,
   tax: Number(o.tax) || 0,
@@ -21,7 +24,9 @@ const hydrateOrder = (o) => ({
 const loadOrders = () => {
   const saved = loadFromStorage('orders', null)
   if (Array.isArray(saved) && saved.length > 0) {
-    return saved.map(hydrateOrder)
+    const migrated = saved.map(hydrateOrder)
+    saveToStorage('orders', migrated)
+    return migrated
   }
   return seedOrders.map(hydrateOrder)
 }

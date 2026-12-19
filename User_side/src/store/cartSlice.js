@@ -1,7 +1,10 @@
 import { createSlice } from '@reduxjs/toolkit'
-import { loadFromStorage, saveToStorage } from '../utils/format'
+import { loadFromStorage, normalizeImageUrl, saveToStorage } from '../utils/format'
 
-const savedCart = loadFromStorage('cart', [])
+const rawCart = loadFromStorage('cart', [])
+const savedCart = Array.isArray(rawCart)
+  ? rawCart.map((item) => ({ ...item, image: normalizeImageUrl(item.image) }))
+  : []
 const savedPromo = loadFromStorage('mh_cart_promo', null)
 
 const cartSlice = createSlice({

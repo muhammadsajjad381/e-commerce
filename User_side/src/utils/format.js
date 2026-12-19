@@ -88,3 +88,12 @@ export function saveToStorage(key, value) {
     return false
   }
 }
+
+export function normalizeImageUrl(url) {
+  if (typeof url !== 'string' || !url) return url
+  // Migrate legacy cached .jpg product paths in localStorage to .jpeg
+  if (url.startsWith('/images/products/') && url.endsWith('.jpg')) {
+    return url.slice(0, -4) + '.jpeg'
+  }
+  return url
+}
